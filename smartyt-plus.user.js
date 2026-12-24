@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SmartYT+
 // @namespace    https://github.com/HidayatBelajar319/SmartYT-Plus
-// @version      1.0.2
+// @version      1.1.0
 // @description  Lightweight YouTube player enhancements: smart skip, playback controls, preferences and more.
 // @author       HidayatBelajar319
 // @license      MIT
@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.2';
+  const VERSION = '1.1.0';
   const STORAGE_KEY = 'smartyt-plus-settings';
   const DEFAULTS = {
     enabled: true, adSkip: true, speedMemory: true, preferredSpeed: 1,
@@ -338,49 +338,81 @@
       id: 'smartyt-panel', 'aria-label': 'SmartYT+ settings', hidden: true
     }, root);
 
-    const header = make('header', {}, panel);
-    make('strong', { text: 'SmartYT+' }, header);
+    const header = make('header', { className: 'smartyt-header' }, panel);
+    const brand = make('div', { className: 'smartyt-brand' }, header);
+    make('span', { className: 'smartyt-logo', text: 'YT+' }, brand);
+    const brandCopy = make('div', { className: 'smartyt-brand-copy' }, brand);
+    make('strong', { text: 'SmartYT+' }, brandCopy);
+    make('span', { text: 'Your YouTube toolkit' }, brandCopy);
     const close = make('button', {
-      id: 'smartyt-close', type: 'button', 'aria-label': 'Close', text: '×'
+      id: 'smartyt-close', type: 'button', 'aria-label': 'Close settings', text: '×'
     }, header);
-    make('div', { className: 'smartyt-status', text: 'Version ' + VERSION + ' · YouTube tools' }, panel);
 
-    const addCheckbox = (id, label) => {
-      const row = make('label', { className: 'smartyt-row' }, panel);
-      make('span', { text: label }, row);
+    const statusBar = make('div', { className: 'smartyt-statusbar' }, panel);
+    make('span', { className: 'smartyt-status-dot' }, statusBar);
+    make('span', { text: 'VERSION ' + VERSION }, statusBar);
+    make('span', { className: 'smartyt-status-label', text: 'SETTINGS' }, statusBar);
+
+    const addSection = (title, description) => {
+      const section = make('div', { className: 'smartyt-section' }, panel);
+      const heading = make('div', { className: 'smartyt-section-heading' }, section);
+      make('strong', { text: title }, heading);
+      if (description) make('span', { text: description }, heading);
+      return section;
+    };
+    const addCheckbox = (id, label, parent) => {
+      const row = make('label', { className: 'smartyt-row' }, parent);
+      make('span', { className: 'smartyt-row-label', text: label }, row);
       return make('input', { id, type: 'checkbox' }, row);
     };
-    const addSelect = (id, label, options) => {
-      const row = make('label', { className: 'smartyt-row' }, panel);
-      make('span', { text: label }, row);
+    const addSelect = (id, label, options, parent) => {
+      const row = make('label', { className: 'smartyt-row smartyt-select-row' }, parent);
+      make('span', { className: 'smartyt-row-label', text: label }, row);
       const select = make('select', { id }, row);
-      for (const option of options) {
-        const item = make('option', { value: option.value, text: option.label }, select);
-      }
+      for (const option of options) make('option', { value: option.value, text: option.label }, select);
       return select;
     };
 
-    addCheckbox('smartyt-enabled', 'Enable all features');
-    make('div', { className: 'smartyt-divider' }, panel);
-    addCheckbox('smartyt-adskip', 'Smart Ad Skip');
-    addCheckbox('smartyt-speed-memory', 'Playback speed memory');
+    const master = make('div', { className: 'smartyt-master' }, panel);
+    const masterCopy = make('div', {}, master);
+    make('strong', { text: 'Smart features' }, masterCopy);
+    make('span', { text: 'Enable or pause everything' }, masterCopy);
+    addCheckbox('smartyt-enabled', '', master);
+
+    const playback = addSection('Playback', 'Speed, volume and quality');
+    addCheckbox('smartyt-speed-memory', 'Remember playback speed', playback);
     const speed = addSelect('smartyt-speed', 'Preferred speed',
-      ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3','4'].map(value => ({ value, label: value + 'x' })));
-    addCheckbox('smartyt-volume-memory', 'Volume memory');
-    addCheckbox('smartyt-theater-memory', 'Theater mode memory');
-    addCheckbox('smartyt-theater', 'Preferred theater mode');
-    addCheckbox('smartyt-loop', 'Loop current video');
-    const quality = addSelect('smartyt-quality', 'Quality preference', [
-      { value: 'auto', label: 'Auto (YouTube default)' },
+      ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3','4'].map(value => ({ value, label: value + '×' })), playback);
+    addCheckbox('smartyt-volume-memory', 'Remember volume', playback);
+    const quality = addSelect('smartyt-quality', 'Preferred quality', [
+      { value: 'auto', label: 'Auto' },
       { value: 'hd2160', label: '2160p' }, { value: 'hd1440', label: '1440p' },
       { value: 'hd1080', label: '1080p' }, { value: 'hd720', label: '720p' },
       { value: 'large', label: '480p' }, { value: 'medium', label: '360p' },
       { value: 'small', label: '240p' }
-    ]);
-    addCheckbox('smartyt-quality-memory', 'Quality memory');
-    addCheckbox('smartyt-shortcuts', 'Keyboard shortcuts');
-    addCheckbox('smartyt-resume', 'Resume playback');
-    make('footer', { text: 'Shortcuts: [ / ] speed · L loop · Alt+Y panel' }, panel);
+    ], playback);
+    addCheckbox('smartyt-quality-memory', 'Remember quality', playback);
+
+    const convenience = addSection('Convenience', 'Small things that save clicks');
+    addCheckbox('smartyt-adskip', 'Smart Ad Skip', convenience);
+    addCheckbox('smartyt-loop', 'Loop current video', convenience);
+    addCheckbox('smartyt-resume', 'Resume playback', convenience);
+
+    const layout = addSection('Appearance', 'Keep your viewing layout');
+    addCheckbox('smartyt-theater-memory', 'Remember theater mode', layout);
+    addCheckbox('smartyt-theater', 'Prefer theater mode', layout);
+
+    const shortcuts = addSection('Keyboard', 'Quick controls');
+    addCheckbox('smartyt-shortcuts', 'Enable keyboard shortcuts', shortcuts);
+    const shortcutHint = make('div', { className: 'smartyt-shortcut-hint' }, shortcuts);
+    make('span', { text: 'Panel' }, shortcutHint);
+    make('kbd', { text: 'Alt + Y' }, shortcutHint);
+    make('span', { text: 'Speed' }, shortcutHint);
+    make('kbd', { text: '[ / ]' }, shortcutHint);
+    make('span', { text: 'Loop' }, shortcutHint);
+    make('kbd', { text: 'L' }, shortcutHint);
+
+    make('div', { className: 'smartyt-footer', text: 'Made for a smoother YouTube experience.' }, panel);
 
     state.panel = panel;
     state.toggleButton = toggle;
@@ -479,20 +511,48 @@
 
   function injectStyles() {
     const css = [
-      '#smartyt-root{position:fixed;right:18px;bottom:82px;z-index:999999;font:13px/1.4 Arial,sans-serif;color:#f1f1f1}',
-      '#smartyt-toggle{width:42px;height:42px;border:0;border-radius:50%;background:#e62117;color:#fff;font-weight:800;font-size:15px;cursor:pointer;box-shadow:0 2px 10px #0008}',
-      '#smartyt-panel{position:absolute;right:0;bottom:52px;width:285px;max-height:min(75vh,620px);overflow:auto;background:#202124;border:1px solid #45464a;border-radius:12px;padding:14px;box-shadow:0 8px 28px #0009}',
+      '#smartyt-root{position:fixed;right:22px;bottom:88px;z-index:999999;font:13px/1.45 Inter,Roboto,Arial,sans-serif;color:#f1f1f1}',
+      '#smartyt-toggle{width:48px;height:48px;border:1px solid #ff7770;border-radius:16px;background:linear-gradient(145deg,#ff3830,#c91510);color:#fff;font-weight:900;font-size:15px;letter-spacing:-.7px;cursor:pointer;box-shadow:0 7px 24px #0008,0 0 0 3px #e6211720;transition:transform .18s,box-shadow .18s}',
+      '#smartyt-toggle:hover{transform:translateY(-2px);box-shadow:0 10px 28px #000a,0 0 0 4px #e6211730}',
+      '#smartyt-panel{box-sizing:border-box;position:absolute;right:0;bottom:60px;width:340px;max-height:min(78vh,690px);overflow:auto;overscroll-behavior:contain;background:linear-gradient(160deg,#202124 0%,#17181b 100%);border:1px solid #ffffff20;border-radius:18px;padding:16px;box-shadow:0 18px 60px #000b,0 2px 8px #0006;backdrop-filter:blur(18px);scrollbar-width:thin;scrollbar-color:#555 transparent}',
       '#smartyt-panel[hidden]{display:none}',
-      '#smartyt-panel header{display:flex;align-items:center;justify-content:space-between;font-size:17px;margin-bottom:4px}',
-      '#smartyt-panel header button{border:0;background:transparent;color:#eee;font-size:23px;cursor:pointer}',
-      '#smartyt-panel .smartyt-status{color:#aaa;font-size:11px;margin-bottom:12px}',
-      '#smartyt-panel .smartyt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px}',
-      '#smartyt-panel input[type=checkbox]{accent-color:#e62117;width:16px;height:16px}',
-      '#smartyt-panel select{max-width:125px;background:#303134;color:#fff;border:1px solid #555;border-radius:5px;padding:4px}',
-      '#smartyt-panel .smartyt-divider{height:1px;background:#45464a;margin:8px 0}',
-      '#smartyt-panel footer{border-top:1px solid #45464a;margin-top:10px;padding-top:9px;color:#aaa;font-size:10px}',
-      '#smartyt-toast{position:fixed;left:50%;bottom:85px;transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:1000000;background:#202124;color:#fff;border:1px solid #555;border-radius:8px;padding:9px 14px;font:13px Arial,sans-serif;transition:opacity .15s,transform .15s}',
-      '#smartyt-toast.visible{opacity:1;transform:translate(-50%,0)}'
+      '#smartyt-panel *{box-sizing:border-box}',
+      '#smartyt-panel .smartyt-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}',
+      '#smartyt-panel .smartyt-brand{display:flex;align-items:center;gap:11px}',
+      '#smartyt-panel .smartyt-logo{display:grid;place-items:center;width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#ff3932,#b90e09);font-weight:900;font-size:14px;letter-spacing:-.6px;box-shadow:0 5px 16px #e6211735}',
+      '#smartyt-panel .smartyt-brand-copy{display:flex;flex-direction:column;gap:1px}',
+      '#smartyt-panel .smartyt-brand-copy strong{font-size:17px;letter-spacing:-.4px;color:#fff}',
+      '#smartyt-panel .smartyt-brand-copy span{font-size:11px;color:#9b9ba2}',
+      '#smartyt-panel #smartyt-close{width:30px;height:30px;border:1px solid #ffffff12;border-radius:9px;background:#ffffff09;color:#c9c9ce;font-size:21px;line-height:1;cursor:pointer}',
+      '#smartyt-panel #smartyt-close:hover{background:#ffffff18;color:#fff}',
+      '#smartyt-panel .smartyt-statusbar{display:flex;align-items:center;gap:7px;padding:8px 10px;margin-bottom:13px;border:1px solid #ffffff0d;border-radius:9px;background:#ffffff07;color:#a6a6ad;font-size:9px;font-weight:800;letter-spacing:1px}',
+      '#smartyt-panel .smartyt-status-dot{width:7px;height:7px;border-radius:50%;background:#39c878;box-shadow:0 0 9px #39c87880}',
+      '#smartyt-panel .smartyt-status-label{margin-left:auto;color:#777780}',
+      '#smartyt-panel .smartyt-master{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px;margin-bottom:16px;border:1px solid #e6211745;border-radius:12px;background:linear-gradient(110deg,#e621171b,#ffffff05)}',
+      '#smartyt-panel .smartyt-master>div{display:flex;flex-direction:column;gap:2px}',
+      '#smartyt-panel .smartyt-master strong{font-size:13px;color:#fff}',
+      '#smartyt-panel .smartyt-master span{font-size:10px;color:#a4a4ab}',
+      '#smartyt-panel .smartyt-section{margin:0 0 15px}',
+      '#smartyt-panel .smartyt-section-heading{display:flex;flex-direction:column;gap:1px;margin:0 2px 7px}',
+      '#smartyt-panel .smartyt-section-heading strong{font-size:12px;color:#fff;font-weight:750}',
+      '#smartyt-panel .smartyt-section-heading span{font-size:10px;color:#85858e}',
+      '#smartyt-panel .smartyt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:37px;padding:6px 9px;border-radius:8px;cursor:pointer;transition:background .15s}',
+      '#smartyt-panel .smartyt-row:hover{background:#ffffff0a}',
+      '#smartyt-panel .smartyt-row-label{font-size:11px;color:#d5d5da}',
+      '#smartyt-panel input[type=checkbox]{appearance:none;-webkit-appearance:none;flex:0 0 auto;width:31px;height:18px;margin:0;border:1px solid #55565e;border-radius:20px;background:#3a3b40;cursor:pointer;position:relative;transition:background .18s,border-color .18s}',
+      '#smartyt-panel input[type=checkbox]::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:#c5c5ca;transition:transform .18s,background .18s}',
+      '#smartyt-panel input[type=checkbox]:checked{background:#e62117;border-color:#ff514a}',
+      '#smartyt-panel input[type=checkbox]:checked::after{transform:translateX(13px);background:#fff}',
+      '#smartyt-panel input[type=checkbox]:focus-visible,#smartyt-panel select:focus-visible,#smartyt-panel button:focus-visible{outline:2px solid #ff625b;outline-offset:2px}',
+      '#smartyt-panel select{max-width:116px;min-width:84px;background:#292a2f;color:#f1f1f1;border:1px solid #45464e;border-radius:7px;padding:6px 8px;font:11px Arial,sans-serif}',
+      '#smartyt-panel .smartyt-select-row{margin-top:1px}',
+      '#smartyt-panel .smartyt-shortcut-hint{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:8px 9px;margin-top:4px;border-radius:8px;background:#ffffff07;color:#92929a;font-size:10px}',
+      '#smartyt-panel kbd{padding:3px 6px;border:1px solid #ffffff20;border-radius:5px;background:#ffffff0b;color:#e5e5e9;font:10px Arial,sans-serif}',
+      '#smartyt-panel .smartyt-footer{padding-top:11px;border-top:1px solid #ffffff12;color:#777780;font-size:10px;text-align:center}',
+      '#smartyt-toast{position:fixed;left:50%;bottom:85px;transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:1000000;background:#202124;color:#fff;border:1px solid #555;border-radius:10px;padding:10px 15px;font:13px Arial,sans-serif;box-shadow:0 6px 22px #0008;transition:opacity .15s,transform .15s}',
+      '#smartyt-toast.visible{opacity:1;transform:translate(-50%,0)}',
+      '@media(max-width:480px){#smartyt-root{right:12px;bottom:76px}#smartyt-panel{width:min(340px,calc(100vw - 24px));max-height:75vh}}'
+
     ].join('');
     if (typeof GM_addStyle === 'function') GM_addStyle(css);
     else {
