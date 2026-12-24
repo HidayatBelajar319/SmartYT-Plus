@@ -1,0 +1,439 @@
+// ==UserScript==
+// @name         SmartYT+
+// @namespace    https://github.com/HidayatBelajar319/SmartYT-Plus
+// @version      1.0.0
+// @description  Lightweight YouTube player enhancements: smart skip, playback controls, preferences and more.
+// @author       HidayatBelajar319
+// @license      MIT
+// @match        https://www.youtube.com/*
+// @run-at       document-idle
+// @grant        GM_getValue
+// @grant        GM_setValue
+// @grant        GM_addStyle
+// ==/UserScript==
+
+(() => {
+  'use strict';
+
+  const VERSION = '1.0.0';
+  const STORAGE_KEY = 'smartyt-plus-settings';
+  const DEFAULTS = {
+    enabled: true, adSkip: true, speedMemory: true, preferredSpeed: 1,
+    volumeMemory: true, preferredVolume: 0.5, theaterMemory: true,
+    preferredTheater: false, loop: false, qualityMemory: true,
+    preferredQuality: 'auto', keyboardShortcuts: true, resumePlayback: true,
+    lastPositions: {}, panelOpen: false
+  };
+
+  const state = {
+    settings: loadSettings(), video: null, lastVideoId: '', lastUrl: location.href,
+    observer: null, observerQueued: false, savePositionTimer: 0,
+    applyingPreferences: false, lastAdClick: 0, panel: null, toggleButton: null
+  };
+
+  function loadSettings() {
+    try {
+      const stored = typeof GM_getValue === 'function'
+        ? GM_getValue(STORAGE_KEY, {})
+        : JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+      return { ...DEFAULTS, ...(stored || {}) };
+    } catch (error) {
+      console.warn('[SmartYT+] Could not load settings:', error);
+      return { ...DEFAULTS };
+    }
+  }
+
+  function saveSettings() {
+    try {
+      if (typeof GM_setValue === 'function') GM_setValue(STORAGE_KEY, state.settings);
+      else localStorage.setItem(STORAGE_KEY, JSON.stringify(state.settings));
+    } catch (error) {
+      console.warn('[SmartYT+] Could not save settings:', error);
+      notify('Could not save settings. Check userscript storage permissions.');
+    }
+  }
+
+  function setSetting(key, value) {
+    state.settings[key] = value;
+    saveSettings();
+    renderPanel();
+  }
+
+  function notify(message) {
+    let toast = document.getElementById('smartyt-toast');
+    if (!toast) {
+      toast = document.createElement('div');
+      toast.id = 'smartyt-toast';
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add('visible');
+    clearTimeout(notify.timer);
+    notify.timer = setTimeout(() => toast.classList.remove('visible'), 1800);
+  }
+
+  function getVideoId() {
+    return new URL(location.href).searchParams.get('v') || '';
+  }
+
+  function getVideo() {
+    return document.querySelector('video.html5-main-video') || document.querySelector('#movie_player video');
+  }
+
+  function isVisible(element) {
+    if (!element || !element.isConnected) return false;
+    const style = getComputedStyle(element);
+    const rect = element.getBoundingClientRect();
+    return style.display !== 'none' && style.visibility !== 'hidden' &&
+      Number(style.opacity) !== 0 && rect.width > 0 && rect.height > 0;
+  }
+
+  // 1. Smart Ad Skip: click only YouTube's own visible, enabled skip control.
+  function smartAdSkip() {
+    if (!state.settings.enabled || !state.settings.adSkip) return;
+    const now = Date.now();
+    if (now - state.lastAdClick < 900) return;
+    const selectors = [
+      '.ytp-skip-ad-button', '.ytp-ad-skip-button',
+      '.ytp-ad-skip-button-modern', 'button.ytp-skip-ad-button'
+    ];
+    for (const selector of selectors) {
+      const button = document.querySelector(selector);
+      if (!isVisible(button) || button.disabled || button.getAttribute('aria-disabled') === 'true') continue;
+      state.lastAdClick = now;
+      button.click();
+      notify('Skip Ad clicked');
+      break;
+    }
+  }
+
+  // 2. Playback Speed Manager.
+  function applySpeed() {
+    if (!state.settings.speedMemory || !state.video) return;
+    const speed = Number(state.settings.preferredSpeed);
+    if (Number.isFinite(speed) && speed >= 0.25 && speed <= 4 &&
+        Math.abs(state.video.playbackRate - speed) > 0.01) state.video.playbackRate = speed;
+  }
+
+  function changeSpeed(delta) {
+    if (!state.video) return;
+    const next = Math.min(4, Math.max(0.25, Math.round((state.video.playbackRate + delta) * 4) / 4));
+    state.video.playbackRate = next;
+    state.settings.preferredSpeed = next;
+    saveSettings();
+    renderPanel();
+    notify('Playback speed: ' + next + 'x');
+  }
+
+  // 3. Smart Volume Memory.
+  function applyVolume() {
+    if (!state.settings.volumeMemory || !state.video) return;
+    const volume = Number(state.settings.preferredVolume);
+    if (Number.isFinite(volume)) state.video.volume = Math.min(1, Math.max(0, volume));
+  }
+
+  function rememberVolume() {
+    if (!state.video || !state.settings.volumeMemory || state.applyingPreferences) return;
+    state.settings.preferredVolume = state.video.volume;
+    saveSettings();
+  }
+
+  // 4. Theater Mode Memory.
+  function isTheaterMode() {
+    return document.querySelector('ytd-watch-flexy[theater]') !== null;
+  }
+
+  function setTheaterMode(enabled) {
+    const button = document.querySelector('.ytp-size-button');
+    if (!button || !isVisible(button)) return false;
+    if (isTheaterMode() !== enabled) button.click();
+    return true;
+  }
+
+  function applyTheaterPreference() {
+    if (state.settings.theaterMemory) setTheaterMode(Boolean(state.settings.preferredTheater));
+  }
+
+  // 5. Video Loop Controller.
+  function onVideoEnded() {
+    if (!state.settings.enabled || !state.settings.loop || !state.video) return;
+    state.video.currentTime = 0;
+    const playPromise = state.video.play();
+    if (playPromise && typeof playPromise.catch === 'function') playPromise.catch(() => {});
+  }
+
+  // 6. Auto Quality Preference (uses YouTube's player API when available).
+  function applyQualityPreference() {
+    const quality = state.settings.preferredQuality;
+    if (!state.settings.qualityMemory || quality === 'auto') return;
+    const player = document.getElementById('movie_player');
+    if (!player || typeof player.getAvailableQualityLevels !== 'function' ||
+        typeof player.setPlaybackQualityRange !== 'function') return;
+    try {
+      const available = player.getAvailableQualityLevels();
+      if (Array.isArray(available) && available.includes(quality)) {
+        player.setPlaybackQualityRange(quality, quality);
+      }
+    } catch (error) {
+      console.debug('[SmartYT+] Quality preference unavailable:', error);
+    }
+  }
+
+  // 8. Resume Playback Position.
+  function savePosition() {
+    if (!state.video || !state.settings.resumePlayback) return;
+    const id = state.lastVideoId;
+    if (!id || !Number.isFinite(state.video.currentTime)) return;
+    if (state.video.duration && state.video.duration - state.video.currentTime < 5) {
+      delete state.settings.lastPositions[id];
+    } else if (state.video.currentTime > 3) {
+      state.settings.lastPositions[id] = Math.floor(state.video.currentTime);
+    }
+    const entries = Object.entries(state.settings.lastPositions);
+    if (entries.length > 40) {
+      entries.sort((a, b) => a[1] - b[1]).slice(0, entries.length - 40)
+        .forEach(([key]) => delete state.settings.lastPositions[key]);
+    }
+    saveSettings();
+  }
+
+  function formatTime(seconds) {
+    const value = Math.max(0, Math.floor(seconds));
+    return Math.floor(value / 60) + ':' + String(value % 60).padStart(2, '0');
+  }
+
+  function restorePosition() {
+    if (!state.video || !state.settings.resumePlayback) return;
+    const position = Number(state.settings.lastPositions[state.lastVideoId]);
+    if (!Number.isFinite(position) || position < 1) return;
+    const video = state.video;
+    const restore = () => {
+      if (state.video !== video || !Number.isFinite(video.duration) || video.duration <= position) return;
+      if (video.currentTime < 2) {
+        video.currentTime = position;
+        notify('Resumed from ' + formatTime(position));
+      }
+      video.removeEventListener('loadedmetadata', restore);
+    };
+    video.addEventListener('loadedmetadata', restore);
+    if (video.readyState >= 1) restore();
+  }
+
+  function schedulePositionSave() {
+    if (state.savePositionTimer) return;
+    state.savePositionTimer = window.setTimeout(() => {
+      state.savePositionTimer = 0;
+      savePosition();
+    }, 5000);
+  }
+
+  function bindVideo(video, videoId) {
+    if (state.video === video && state.lastVideoId === videoId) return;
+    if (state.video) {
+      state.video.removeEventListener('volumechange', rememberVolume);
+      state.video.removeEventListener('ended', onVideoEnded);
+      state.video.removeEventListener('timeupdate', schedulePositionSave);
+      savePosition();
+    }
+    state.video = video;
+    state.lastVideoId = videoId;
+    if (!video) return;
+    video.addEventListener('volumechange', rememberVolume);
+    video.addEventListener('ended', onVideoEnded);
+    video.addEventListener('timeupdate', schedulePositionSave);
+    state.applyingPreferences = true;
+    applySpeed();
+    applyVolume();
+    state.applyingPreferences = false;
+    restorePosition();
+    renderPanel();
+  }
+
+  function onNavigation() {
+    const id = getVideoId();
+    if (location.href === state.lastUrl && id === state.lastVideoId) return;
+    state.lastUrl = location.href;
+    if (id !== state.lastVideoId) {
+      bindVideo(getVideo(), id);
+      window.setTimeout(applyTheaterPreference, 500);
+      window.setTimeout(applyQualityPreference, 1200);
+    }
+    renderPanel();
+  }
+
+  function createPanel() {
+    if (document.getElementById('smartyt-root')) return;
+    const root = document.createElement('div');
+    root.id = 'smartyt-root';
+    root.innerHTML = [
+      '<button id="smartyt-toggle" type="button" title="SmartYT+ settings" aria-label="Open SmartYT+ settings">YT+</button>',
+      '<section id="smartyt-panel" aria-label="SmartYT+ settings" hidden>',
+      '<header><strong>SmartYT+</strong><button id="smartyt-close" type="button" aria-label="Close">×</button></header>',
+      '<div class="smartyt-status">Version ' + VERSION + ' · YouTube tools</div>',
+      '<label class="smartyt-row"><span>Enable all features</span><input id="smartyt-enabled" type="checkbox"></label>',
+      '<div class="smartyt-divider"></div>',
+      '<label class="smartyt-row"><span>Smart Ad Skip</span><input id="smartyt-adskip" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Playback speed memory</span><input id="smartyt-speed-memory" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Preferred speed</span><select id="smartyt-speed"><option>0.5</option><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option><option>3</option><option>4</option></select></label>',
+      '<label class="smartyt-row"><span>Volume memory</span><input id="smartyt-volume-memory" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Theater mode memory</span><input id="smartyt-theater-memory" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Remember theater mode</span><input id="smartyt-theater" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Loop current video</span><input id="smartyt-loop" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Quality preference</span><select id="smartyt-quality"><option value="auto">Auto (YouTube default)</option><option value="hd2160">2160p</option><option value="hd1440">1440p</option><option value="hd1080">1080p</option><option value="hd720">720p</option><option value="large">480p</option><option value="medium">360p</option><option value="small">240p</option></select></label>',
+      '<label class="smartyt-row"><span>Quality memory</span><input id="smartyt-quality-memory" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Keyboard shortcuts</span><input id="smartyt-shortcuts" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Resume playback</span><input id="smartyt-resume" type="checkbox"></label>',
+      '<footer>Shortcuts: [ / ] speed · L loop · Alt+Shift+Y panel</footer>',
+      '</section>'
+    ].join('');
+    document.body.appendChild(root);
+    state.panel = root.querySelector('#smartyt-panel');
+    state.toggleButton = root.querySelector('#smartyt-toggle');
+    state.toggleButton.addEventListener('click', () => {
+      state.panel.hidden = !state.panel.hidden;
+      state.settings.panelOpen = !state.panel.hidden;
+      saveSettings();
+    });
+    root.querySelector('#smartyt-close').addEventListener('click', () => {
+      state.panel.hidden = true;
+      state.settings.panelOpen = false;
+      saveSettings();
+    });
+
+    const controls = {
+      enabled: '#smartyt-enabled', adSkip: '#smartyt-adskip',
+      speedMemory: '#smartyt-speed-memory', volumeMemory: '#smartyt-volume-memory',
+      theaterMemory: '#smartyt-theater-memory', preferredTheater: '#smartyt-theater',
+      loop: '#smartyt-loop', qualityMemory: '#smartyt-quality-memory',
+      keyboardShortcuts: '#smartyt-shortcuts', resumePlayback: '#smartyt-resume'
+    };
+    for (const [key, selector] of Object.entries(controls)) {
+      root.querySelector(selector).addEventListener('change', event => {
+        setSetting(key, event.target.checked);
+        if (key === 'preferredTheater' && state.settings.theaterMemory) setTheaterMode(event.target.checked);
+      });
+    }
+    root.querySelector('#smartyt-speed').addEventListener('change', event => {
+      setSetting('preferredSpeed', Number(event.target.value));
+      applySpeed();
+    });
+    root.querySelector('#smartyt-quality').addEventListener('change', event => {
+      setSetting('preferredQuality', event.target.value);
+      applyQualityPreference();
+    });
+    renderPanel();
+  }
+
+  function renderPanel() {
+    if (!state.panel) return;
+    const controls = {
+      enabled: '#smartyt-enabled', adSkip: '#smartyt-adskip',
+      speedMemory: '#smartyt-speed-memory', volumeMemory: '#smartyt-volume-memory',
+      theaterMemory: '#smartyt-theater-memory', preferredTheater: '#smartyt-theater',
+      loop: '#smartyt-loop', qualityMemory: '#smartyt-quality-memory',
+      keyboardShortcuts: '#smartyt-shortcuts', resumePlayback: '#smartyt-resume'
+    };
+    for (const [key, selector] of Object.entries(controls)) {
+      const control = state.panel.querySelector(selector);
+      if (control) control.checked = Boolean(state.settings[key]);
+    }
+    const speed = state.panel.querySelector('#smartyt-speed');
+    if (speed) speed.value = String(state.settings.preferredSpeed);
+    const quality = state.panel.querySelector('#smartyt-quality');
+    if (quality) quality.value = state.settings.preferredQuality;
+    state.panel.hidden = !state.settings.panelOpen;
+  }
+
+  // 7. Keyboard shortcuts.
+  function onKeydown(event) {
+    if (!state.settings.enabled || !state.settings.keyboardShortcuts) return;
+    const target = event.target;
+    if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) return;
+    if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'y') {
+      event.preventDefault();
+      if (state.panel) {
+        state.panel.hidden = !state.panel.hidden;
+        state.settings.panelOpen = !state.panel.hidden;
+        saveSettings();
+      }
+      return;
+    }
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.key === ']') {
+      event.preventDefault();
+      changeSpeed(0.25);
+    } else if (event.key === '[') {
+      event.preventDefault();
+      changeSpeed(-0.25);
+    } else if (event.key.toLowerCase() === 'l') {
+      state.settings.loop = !state.settings.loop;
+      saveSettings();
+      renderPanel();
+      notify('Video loop ' + (state.settings.loop ? 'enabled' : 'disabled'));
+    }
+  }
+
+  function injectStyles() {
+    const css = [
+      '#smartyt-root{position:fixed;right:18px;bottom:82px;z-index:999999;font:13px/1.4 Arial,sans-serif;color:#f1f1f1}',
+      '#smartyt-toggle{width:42px;height:42px;border:0;border-radius:50%;background:#e62117;color:#fff;font-weight:800;font-size:15px;cursor:pointer;box-shadow:0 2px 10px #0008}',
+      '#smartyt-panel{position:absolute;right:0;bottom:52px;width:285px;max-height:min(75vh,620px);overflow:auto;background:#202124;border:1px solid #45464a;border-radius:12px;padding:14px;box-shadow:0 8px 28px #0009}',
+      '#smartyt-panel[hidden]{display:none}',
+      '#smartyt-panel header{display:flex;align-items:center;justify-content:space-between;font-size:17px;margin-bottom:4px}',
+      '#smartyt-panel header button{border:0;background:transparent;color:#eee;font-size:23px;cursor:pointer}',
+      '#smartyt-panel .smartyt-status{color:#aaa;font-size:11px;margin-bottom:12px}',
+      '#smartyt-panel .smartyt-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:32px}',
+      '#smartyt-panel input[type=checkbox]{accent-color:#e62117;width:16px;height:16px}',
+      '#smartyt-panel select{max-width:125px;background:#303134;color:#fff;border:1px solid #555;border-radius:5px;padding:4px}',
+      '#smartyt-panel .smartyt-divider{height:1px;background:#45464a;margin:8px 0}',
+      '#smartyt-panel footer{border-top:1px solid #45464a;margin-top:10px;padding-top:9px;color:#aaa;font-size:10px}',
+      '#smartyt-toast{position:fixed;left:50%;bottom:85px;transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:1000000;background:#202124;color:#fff;border:1px solid #555;border-radius:8px;padding:9px 14px;font:13px Arial,sans-serif;transition:opacity .15s,transform .15s}',
+      '#smartyt-toast.visible{opacity:1;transform:translate(-50%,0)}'
+    ].join('');
+    if (typeof GM_addStyle === 'function') GM_addStyle(css);
+    else {
+      const style = document.createElement('style');
+      style.textContent = css;
+      document.head.appendChild(style);
+    }
+  }
+
+  function tick() {
+    if (!state.settings.enabled) return;
+    smartAdSkip();
+    const video = getVideo();
+    const id = getVideoId();
+    if (video && (video !== state.video || id !== state.lastVideoId)) {
+      bindVideo(video, id);
+      window.setTimeout(applyTheaterPreference, 500);
+      window.setTimeout(applyQualityPreference, 1200);
+    }
+  }
+
+  function init() {
+    if (!document.body) {
+      window.setTimeout(init, 100);
+      return;
+    }
+    injectStyles();
+    createPanel();
+    document.addEventListener('keydown', onKeydown, true);
+    document.addEventListener('yt-navigate-finish', onNavigation);
+    window.addEventListener('pagehide', savePosition);
+    state.observer = new MutationObserver(() => {
+      if (!state.observerQueued) {
+        state.observerQueued = true;
+        requestAnimationFrame(() => {
+          state.observerQueued = false;
+          tick();
+        });
+      }
+    });
+    state.observer.observe(document.documentElement, { childList: true, subtree: true });
+    window.setInterval(tick, 700);
+    tick();
+    console.info('[SmartYT+] v' + VERSION + ' initialized');
+  }
+
+  init();
+})();
