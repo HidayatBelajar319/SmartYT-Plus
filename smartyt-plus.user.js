@@ -310,6 +310,14 @@
     for (const [key, selector] of Object.entries(controls)) {
       root.querySelector(selector).addEventListener('change', event => {
         setSetting(key, event.target.checked);
+        if (key === 'speedMemory' && event.target.checked) applySpeed();
+        if (key === 'volumeMemory' && event.target.checked) applyVolume();
+        if (key === 'qualityMemory' && event.target.checked) applyQualityPreference();
+        if (key === 'theaterMemory' && event.target.checked) {
+          state.settings.preferredTheater = isTheaterMode();
+          saveSettings();
+          renderPanel();
+        }
         if (key === 'preferredTheater' && state.settings.theaterMemory) setTheaterMode(event.target.checked);
       });
     }
