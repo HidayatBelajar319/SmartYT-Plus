@@ -2,7 +2,7 @@
 
 A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 
-**Current version:** 1.0.0  
+**Current version:** 1.0.2  
 **Repository:** https://github.com/HidayatBelajar319/SmartYT-Plus
 
 ## Features
@@ -15,7 +15,7 @@ A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 | Theater Mode Memory | Remembers your theater-mode choice when you toggle YouTube's theater control and restores it on video navigation. |
 | Video Loop Controller | Replays the current video when looping is enabled. |
 | Auto Quality Preference | Requests a preferred quality through YouTube's player API when available. |
-| Keyboard Shortcuts | `[` slower, `]` faster, `L` toggle loop, `Alt+Shift+Y` open/close panel. |
+| Keyboard Shortcuts | `[` slower, `]` faster, `L` toggle loop, `Alt+Y` open/close panel. |
 | Resume Playback | Saves recent playback positions per video and restores them on return. |
 
 ## Install
