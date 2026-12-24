@@ -624,7 +624,8 @@
     }
     for (const feature of NEW_FEATURES) {
       const binding = state.settings.keybinds[feature[0]];
-      const enabled = state.settings.featureEnabled[feature[0]] ?? state.settings[feature[0]];\n      if (!binding || pressed !== binding || !enabled) continue;
+      const enabled = state.settings.featureEnabled[feature[0]] ?? state.settings[feature[0]];
+      if (!binding || pressed !== binding || !enabled) continue;
       event.preventDefault(); runFeature(feature[0]); return;
     }
   }
