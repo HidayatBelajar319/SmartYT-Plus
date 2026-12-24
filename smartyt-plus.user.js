@@ -441,8 +441,9 @@
       if (description) make('span', { text: description }, heading);
       return section;
     };
-    const addCheckbox = (id, label, parent) => {
+    const addCheckbox = (id, label, parent, featureId) => {
       const row = make('label', { className: 'smartyt-row' }, parent);
+      if (featureId) row.dataset.featureId = featureId;
       make('span', { className: 'smartyt-row-label', text: label }, row);
       return make('input', { id, type: 'checkbox' }, row);
     };
