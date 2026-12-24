@@ -2,7 +2,7 @@
 
 A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 
-**Current version:** 1.1.0  
+**Current version:** 1.2.0  
 **Repository:** https://github.com/HidayatBelajar319/SmartYT-Plus
 
 ## Features
@@ -15,8 +15,21 @@ A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 | Theater Mode Memory | Remembers your theater-mode choice when you toggle YouTube's theater control and restores it on video navigation. |
 | Video Loop Controller | Replays the current video when looping is enabled. |
 | Auto Quality Preference | Requests a preferred quality through YouTube's player API when available. |
-| Keyboard Shortcuts | `[` slower, `]` faster, `L` toggle loop, `Alt+Y` open/close panel. |
+| Keyboard Shortcuts | `[` slower, `]` faster, `L` toggle loop, `Alt+Y` open/close panel; shortcuts for the new tools can be customized per feature. |
 | Resume Playback | Saves recent playback positions per video and restores them on return. |
+| Pause in Background | Pauses playback when the YouTube tab becomes hidden. |
+| Mute in Background | Temporarily mutes playback while the tab is hidden. |
+| Hide End Screens | Hides end-screen cards and clickable end overlays. |
+| Auto Captions | Turns captions on when a video starts. |
+| Cinema Dim | Dims the surrounding watch-page content. |
+| Sleep Timer | Pauses playback after a configurable number of minutes. |
+| Skip Intro | Skips a configurable number of seconds at the start of a video. |
+| Skip Outro | Jumps near the end when the configured outro interval begins. |
+| Quick Rewind | Seeks backward by a configurable interval. |
+| Quick Forward | Seeks forward by a configurable interval. |
+| Play / Pause | Toggles playback with a customizable shortcut. |
+| Mute / Unmute | Toggles player mute with a customizable shortcut. |
+| Toggle Captions | Toggles YouTube captions with a customizable shortcut. |
 
 ## Install
 
@@ -28,7 +41,7 @@ A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 ## Use
 
 - Select the red **YT+** button near the lower-right side of the YouTube page to open settings.
-- Turn features on or off independently.
+- Turn features on or off independently.\n- Right-click a feature row to open its individual configuration.\n- Click the shortcut field in a feature's configuration, then press the desired key combination.\n- Configure feature-specific values such as seek interval, intro/outro duration, sleep timer, and cinema dim level.
 - Use the keyboard shortcuts shown at the bottom of the panel.
 - Settings are stored locally through Tampermonkey's userscript storage (with a localStorage fallback).
 
