@@ -47,7 +47,14 @@
     ['seekForward','Quick forward','Jump forward by a configurable interval.'],
     ['togglePlay','Play / pause','Toggle video playback.'],
     ['toggleMute','Mute / unmute','Toggle player mute.'],
-    ['toggleCaptions','Toggle captions','Toggle YouTube captions.'],\n    ['adSkip','Smart Ad Skip','Click YouTube\'s own visible skip button.'],\n    ['speedMemory','Playback speed memory','Remember your preferred playback rate.'],\n    ['volumeMemory','Volume memory','Remember your preferred player volume.'],\n    ['theaterMemory','Theater mode memory','Remember your theater layout preference.'],\n    ['loop','Video loop','Replay the current video when it ends.'],\n    ['resumePlayback','Resume playback','Remember your position in each video.'],\n    ['qualityMemory','Quality preference','Remember and request your preferred quality.']
+    ['toggleCaptions','Toggle captions','Toggle YouTube captions.'],
+    ['adSkip','Smart Ad Skip','Click YouTube\'s own visible skip button.'],
+    ['speedMemory','Playback speed memory','Remember your preferred playback rate.'],
+    ['volumeMemory','Volume memory','Remember your preferred player volume.'],
+    ['theaterMemory','Theater mode memory','Remember your theater layout preference.'],
+    ['loop','Video loop','Replay the current video when it ends.'],
+    ['resumePlayback','Resume playback','Remember your position in each video.'],
+    ['qualityMemory','Quality preference','Remember and request your preferred quality.']
   ];
 
   function seekBy(seconds) {
@@ -60,7 +67,8 @@
     else if (id === 'togglePlay' && video) video.paused ? video.play().catch(() => {}) : video.pause();
     else if (id === 'toggleMute' && video) video.muted = !video.muted;
     else if (id === 'toggleCaptions') { const b = document.querySelector('.ytp-subtitles-button'); if (b) b.click(); }
-    else if (['pauseHidden','muteHidden','hideEndCards','autoCaptions'].includes(id)) { state.settings.featureEnabled[id] = !state.settings.featureEnabled[id]; notify(state.settings.featureEnabled[id] ? 'Feature enabled' : 'Feature disabled'); }\n    else if (id === 'cinemaDim') { state.settings.featureEnabled.cinemaDim = !state.settings.featureEnabled.cinemaDim; document.documentElement.classList.toggle('smartyt-cinema-dim', state.settings.featureEnabled.cinemaDim); }
+    else if (['pauseHidden','muteHidden','hideEndCards','autoCaptions'].includes(id)) { state.settings.featureEnabled[id] = !state.settings.featureEnabled[id]; notify(state.settings.featureEnabled[id] ? 'Feature enabled' : 'Feature disabled'); }
+    else if (id === 'cinemaDim') { state.settings.featureEnabled.cinemaDim = !state.settings.featureEnabled.cinemaDim; document.documentElement.classList.toggle('smartyt-cinema-dim', state.settings.featureEnabled.cinemaDim); }
     else if (id === 'sleepTimer') { clearTimeout(state.sleepTimerId); const mins = Math.max(1, Math.min(240, Number(state.settings.sleepTimerMinutes) || 30)); state.sleepTimerId = setTimeout(() => { if (state.video) state.video.pause(); notify('Sleep timer finished'); }, mins * 60000); notify('Sleep timer set: ' + mins + ' minutes'); }
     else if (id === 'skipIntro' && video) video.currentTime = Math.min(video.duration || Infinity, Number(state.settings.introSeconds) || 10);
     else if (id === 'skipOutro' && video && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - (Number(state.settings.outroSeconds) || 20));
@@ -372,7 +380,9 @@
     if (!video) return;
     video.addEventListener('volumechange', rememberVolume);
     video.addEventListener('ended', onVideoEnded);
-    video.addEventListener('timeupdate', schedulePositionSave);\n    video.addEventListener('timeupdate', handleNewFeatureTimeUpdate);\n    if (state.settings.featureEnabled.autoCaptions) window.setTimeout(() => { const b=document.querySelector('.ytp-subtitles-button'); if(b && b.getAttribute('aria-pressed')!=='true') b.click(); }, 1200);
+    video.addEventListener('timeupdate', schedulePositionSave);
+    video.addEventListener('timeupdate', handleNewFeatureTimeUpdate);
+    if (state.settings.featureEnabled.autoCaptions) window.setTimeout(() => { const b=document.querySelector('.ytp-subtitles-button'); if(b && b.getAttribute('aria-pressed')!=='true') b.click(); }, 1200);
     state.applyingPreferences = true;
     applySpeed();
     applyVolume();
@@ -505,7 +515,8 @@
         state.settings.featureEnabled[feature[0]] = input.checked;
         saveSettings();
         if (feature[0] === 'cinemaDim') document.documentElement.classList.toggle('smartyt-cinema-dim', input.checked);
-        if (feature[0] === 'sleepTimer' && input.checked) runFeature('sleepTimer');\n      if (feature[0] === 'sleepTimer' && !input.checked) { clearTimeout(state.sleepTimerId); state.sleepTimerId = 0; }
+        if (feature[0] === 'sleepTimer' && input.checked) runFeature('sleepTimer');
+      if (feature[0] === 'sleepTimer' && !input.checked) { clearTimeout(state.sleepTimerId); state.sleepTimerId = 0; }
         renderPanel();
       });
     }
@@ -518,7 +529,13 @@
       state.settings.panelOpen = !panel.hidden;
       saveSettings();
     };
-    toggle.addEventListener('click', togglePanel);\n    panel.addEventListener('contextmenu', event => {\n      const row = event.target.closest('[data-feature-id]');\n      if (!row) return;\n      event.preventDefault();\n      openFeatureConfig(row.dataset.featureId);\n    });
+    toggle.addEventListener('click', togglePanel);
+    panel.addEventListener('contextmenu', event => {
+      const row = event.target.closest('[data-feature-id]');
+      if (!row) return;
+      event.preventDefault();
+      openFeatureConfig(row.dataset.featureId);
+    });
     close.addEventListener('click', () => {
       panel.hidden = true;
       state.settings.panelOpen = false;
@@ -574,7 +591,11 @@
     if (speed) speed.value = String(state.settings.preferredSpeed);
     const quality = state.panel.querySelector('#smartyt-quality');
     if (quality) quality.value = state.settings.preferredQuality;
-    for (const feature of NEW_FEATURES) {\n      const input = state.panel.querySelector('#smartyt-feature-' + feature[0]);\n      if (input) input.checked = Boolean(state.settings.featureEnabled[feature[0]]);\n    }\n    state.panel.hidden = !state.settings.panelOpen;
+    for (const feature of NEW_FEATURES) {
+      const input = state.panel.querySelector('#smartyt-feature-' + feature[0]);
+      if (input) input.checked = Boolean(state.settings.featureEnabled[feature[0]]);
+    }
+    state.panel.hidden = !state.settings.panelOpen;
   }
 
   // 7. Keyboard shortcuts.
@@ -665,7 +686,12 @@
 
   function tick() {
     if (!state.settings.enabled) return;
-    smartAdSkip();\n    let endStyle = document.getElementById('smartyt-hide-endcards');\n    if (state.settings.featureEnabled.hideEndCards && !endStyle) { endStyle=document.createElement('style'); endStyle.id='smartyt-hide-endcards'; endStyle.textContent='.ytp-ce-element,.ytp-endscreen-content{display:none!important}'; document.head.appendChild(endStyle); }\n    if (!state.settings.featureEnabled.hideEndCards && endStyle) endStyle.remove();\n    document.documentElement.classList.toggle('smartyt-cinema-dim', Boolean(state.settings.featureEnabled.cinemaDim));\n    document.documentElement.style.setProperty('--smartyt-dim', String(1 - Math.max(20, Math.min(90, Number(state.settings.cinemaDimAmount) || 70)) / 100));
+    smartAdSkip();
+    let endStyle = document.getElementById('smartyt-hide-endcards');
+    if (state.settings.featureEnabled.hideEndCards && !endStyle) { endStyle=document.createElement('style'); endStyle.id='smartyt-hide-endcards'; endStyle.textContent='.ytp-ce-element,.ytp-endscreen-content{display:none!important}'; document.head.appendChild(endStyle); }
+    if (!state.settings.featureEnabled.hideEndCards && endStyle) endStyle.remove();
+    document.documentElement.classList.toggle('smartyt-cinema-dim', Boolean(state.settings.featureEnabled.cinemaDim));
+    document.documentElement.style.setProperty('--smartyt-dim', String(1 - Math.max(20, Math.min(90, Number(state.settings.cinemaDimAmount) || 70)) / 100));
     const video = getVideo();
     const id = getVideoId();
     if (video && (video !== state.video || id !== state.lastVideoId)) {
@@ -683,7 +709,16 @@
     injectStyles();
     createPanel();
     document.addEventListener('keydown', onKeydown, true);
-    document.addEventListener('yt-navigate-finish', onNavigation);\n    document.addEventListener('visibilitychange', () => {\n      if (!state.video || !state.settings.enabled) return;\n      if (document.hidden) {\n        if (state.settings.featureEnabled.pauseHidden && !state.video.paused) state.video.pause();\n        if (state.settings.featureEnabled.muteHidden) { state.wasMutedBeforeHidden = state.video.muted; state.video.muted = true; }\n      } else if (state.settings.featureEnabled.muteHidden && typeof state.wasMutedBeforeHidden === 'boolean') {\n        state.video.muted = state.wasMutedBeforeHidden; state.wasMutedBeforeHidden = undefined;\n      }\n    });
+    document.addEventListener('yt-navigate-finish', onNavigation);
+    document.addEventListener('visibilitychange', () => {
+      if (!state.video || !state.settings.enabled) return;
+      if (document.hidden) {
+        if (state.settings.featureEnabled.pauseHidden && !state.video.paused) state.video.pause();
+        if (state.settings.featureEnabled.muteHidden) { state.wasMutedBeforeHidden = state.video.muted; state.video.muted = true; }
+      } else if (state.settings.featureEnabled.muteHidden && typeof state.wasMutedBeforeHidden === 'boolean') {
+        state.video.muted = state.wasMutedBeforeHidden; state.wasMutedBeforeHidden = undefined;
+      }
+    });
     document.addEventListener('click', event => {
       if (!event.target.closest || !event.target.closest('.ytp-size-button')) return;
       window.setTimeout(() => {
