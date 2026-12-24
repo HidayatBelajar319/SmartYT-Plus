@@ -441,10 +441,10 @@
     addCheckbox('smartyt-enabled', '', master);
 
     const playback = addSection('Playback', 'Speed, volume and quality');
-    addCheckbox('smartyt-speed-memory', 'Remember playback speed', playback);
+    addCheckbox('smartyt-speed-memory', 'Remember playback speed', playback, 'speedMemory');
     const speed = addSelect('smartyt-speed', 'Preferred speed',
       ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3','4'].map(value => ({ value, label: value + '×' })), playback);
-    addCheckbox('smartyt-volume-memory', 'Remember volume', playback);
+    addCheckbox('smartyt-volume-memory', 'Remember volume', playback, 'volumeMemory');
     const quality = addSelect('smartyt-quality', 'Preferred quality', [
       { value: 'auto', label: 'Auto' },
       { value: 'hd2160', label: '2160p' }, { value: 'hd1440', label: '1440p' },
@@ -455,12 +455,12 @@
     addCheckbox('smartyt-quality-memory', 'Remember quality', playback);
 
     const convenience = addSection('Convenience', 'Small things that save clicks');
-    addCheckbox('smartyt-adskip', 'Smart Ad Skip', convenience);
-    addCheckbox('smartyt-loop', 'Loop current video', convenience);
+    addCheckbox('smartyt-adskip', 'Smart Ad Skip', convenience, 'adSkip');
+    addCheckbox('smartyt-loop', 'Loop current video', convenience, 'loop');
     addCheckbox('smartyt-resume', 'Resume playback', convenience);
 
     const layout = addSection('Appearance', 'Keep your viewing layout');
-    addCheckbox('smartyt-theater-memory', 'Remember theater mode', layout);
+    addCheckbox('smartyt-theater-memory', 'Remember theater mode', layout, 'theaterMemory');
     addCheckbox('smartyt-theater', 'Prefer theater mode', layout);
 
     const shortcuts = addSection('Keyboard', 'Quick controls');
@@ -473,7 +473,22 @@
     make('span', { text: 'Loop' }, shortcutHint);
     make('kbd', { text: 'L' }, shortcutHint);
 
-    make('div', { className: 'smartyt-footer', text: 'Made for a smoother YouTube experience.' }, panel);
+    const more = addSection('New features', 'Right-click a feature to configure its shortcut and options');
+    for (const feature of NEW_FEATURES) {
+      const row = make('label', { className: 'smartyt-row smartyt-feature-row' }, more);
+      row.dataset.featureId = feature[0];
+      make('span', { className: 'smartyt-row-label', text: feature[1] }, row);
+      const input = make('input', { type: 'checkbox', id: 'smartyt-feature-' + feature[0] }, row);
+      input.checked = Boolean(state.settings.featureEnabled[feature[0]]);
+      input.addEventListener('change', () => {
+        state.settings.featureEnabled[feature[0]] = input.checked;
+        saveSettings();
+        if (feature[0] === 'cinemaDim') document.documentElement.classList.toggle('smartyt-cinema-dim', input.checked);
+        if (feature[0] === 'sleepTimer' && input.checked) runFeature('sleepTimer');
+        renderPanel();
+      });
+    }
+    make('div', { className: 'smartyt-footer', text: 'Right-click any feature for its settings · Alt + Y opens this panel' }, panel);
 
     state.panel = panel;
     state.toggleButton = toggle;
@@ -482,7 +497,7 @@
       state.settings.panelOpen = !panel.hidden;
       saveSettings();
     };
-    toggle.addEventListener('click', togglePanel);
+    toggle.addEventListener('click', togglePanel);\n    panel.addEventListener('contextmenu', event => {\n      const row = event.target.closest('[data-feature-id]');\n      if (!row) return;\n      event.preventDefault();\n      openFeatureConfig(row.dataset.featureId);\n    });
     close.addEventListener('click', () => {
       panel.hidden = true;
       state.settings.panelOpen = false;
@@ -538,35 +553,30 @@
     if (speed) speed.value = String(state.settings.preferredSpeed);
     const quality = state.panel.querySelector('#smartyt-quality');
     if (quality) quality.value = state.settings.preferredQuality;
-    state.panel.hidden = !state.settings.panelOpen;
+    for (const feature of NEW_FEATURES) {\n      const input = state.panel.querySelector('#smartyt-feature-' + feature[0]);\n      if (input) input.checked = Boolean(state.settings.featureEnabled[feature[0]]);\n    }\n    state.panel.hidden = !state.settings.panelOpen;
   }
 
   // 7. Keyboard shortcuts.
   function onKeydown(event) {
-    if (!state.settings.enabled || !state.settings.keyboardShortcuts) return;
     const target = event.target;
     if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) return;
-    if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'y') {
-      event.preventDefault();
-      if (state.panel) {
-        state.panel.hidden = !state.panel.hidden;
-        state.settings.panelOpen = !state.panel.hidden;
-        saveSettings();
+    if (!state.settings.enabled || !state.settings.keyboardShortcuts) return;
+    const pressed = keyName(event);
+    const actions = {
+      panel: () => togglePanel(),
+      speedDown: () => changeSpeed(-0.25),
+      speedUp: () => changeSpeed(0.25),
+      loop: () => { state.settings.loop = !state.settings.loop; saveSettings(); renderPanel(); notify('Loop ' + (state.settings.loop ? 'on' : 'off')); }
+    };
+    for (const [id, action] of Object.entries(actions)) {
+      if (state.settings.keybinds[id] && pressed === state.settings.keybinds[id]) {
+        event.preventDefault(); action(); return;
       }
-      return;
     }
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
-    if (event.key === ']') {
-      event.preventDefault();
-      changeSpeed(0.25);
-    } else if (event.key === '[') {
-      event.preventDefault();
-      changeSpeed(-0.25);
-    } else if (event.key.toLowerCase() === 'l') {
-      state.settings.loop = !state.settings.loop;
-      saveSettings();
-      renderPanel();
-      notify('Video loop ' + (state.settings.loop ? 'enabled' : 'disabled'));
+    for (const feature of NEW_FEATURES) {
+      const binding = state.settings.keybinds[feature[0]];
+      if (!binding || pressed !== binding || !state.settings.featureEnabled[feature[0]]) continue;
+      event.preventDefault(); runFeature(feature[0]); return;
     }
   }
 
