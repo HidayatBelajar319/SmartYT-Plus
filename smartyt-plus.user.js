@@ -34,6 +34,61 @@
     applyingPreferences: false, lastAdClick: 0, panel: null, toggleButton: null
   };
 
+  const NEW_FEATURES = [
+    ['pauseHidden','Pause in background','Pause video when this tab is hidden.'],
+    ['muteHidden','Mute in background','Mute while this tab is hidden.'],
+    ['hideEndCards','Hide end screens','Hide YouTube end-screen cards.'],
+    ['autoCaptions','Auto captions','Turn captions on when a video starts.'],
+    ['cinemaDim','Cinema dim','Dim the page around the player.'],
+    ['sleepTimer','Sleep timer','Pause playback after a timer.'],
+    ['skipIntro','Skip intro','Skip the configured opening seconds.'],
+    ['skipOutro','Skip outro','Jump past the configured ending section.'],
+    ['seekBack','Quick rewind','Jump backward by a configurable interval.'],
+    ['seekForward','Quick forward','Jump forward by a configurable interval.'],
+    ['togglePlay','Play / pause','Toggle video playback.'],
+    ['toggleMute','Mute / unmute','Toggle player mute.'],
+    ['toggleCaptions','Toggle captions','Toggle YouTube captions.']
+  ];
+
+  function seekBy(seconds) {
+    if (state.video) state.video.currentTime = Math.max(0, Math.min(state.video.duration || Infinity, state.video.currentTime + seconds));
+  }
+  function runFeature(id) {
+    const video = state.video;
+    if (id === 'seekBack') seekBy(-Number(state.settings.seekSeconds || 10));
+    else if (id === 'seekForward') seekBy(Number(state.settings.seekSeconds || 10));
+    else if (id === 'togglePlay' && video) video.paused ? video.play().catch(() => {}) : video.pause();
+    else if (id === 'toggleMute' && video) video.muted = !video.muted;
+    else if (id === 'toggleCaptions') { const b = document.querySelector('.ytp-subtitles-button'); if (b) b.click(); }
+    else if (id === 'cinemaDim') { state.settings.featureEnabled.cinemaDim = !state.settings.featureEnabled.cinemaDim; document.documentElement.classList.toggle('smartyt-cinema-dim', state.settings.featureEnabled.cinemaDim); }
+    else if (id === 'sleepTimer') { clearTimeout(state.sleepTimerId); const mins = Math.max(1, Math.min(240, Number(state.settings.sleepTimerMinutes) || 30)); state.sleepTimerId = setTimeout(() => { if (state.video) state.video.pause(); notify('Sleep timer finished'); }, mins * 60000); notify('Sleep timer set: ' + mins + ' minutes'); }
+    else if (id === 'skipIntro' && video) video.currentTime = Math.min(video.duration || Infinity, Number(state.settings.introSeconds) || 10);
+    else if (id === 'skipOutro' && video && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - (Number(state.settings.outroSeconds) || 20));
+    saveSettings(); renderPanel();
+  }
+
+  function keyName(event) {
+    const p=[]; if(event.ctrlKey)p.push('Ctrl'); if(event.altKey)p.push('Alt'); if(event.shiftKey)p.push('Shift'); if(event.metaKey)p.push('Meta');
+    let k=event.key; if(k===' ')k='Space'; else if(k.length===1)k=k.toUpperCase();
+    if(['Control','Alt','Shift','Meta'].includes(k))return ''; p.push(k); return p.join('+');
+  }
+
+  function openFeatureConfig(id) {
+    const feature=NEW_FEATURES.find(x=>x[0]===id); if(!feature)return;
+    const old=document.getElementById('smartyt-feature-config'); if(old)old.remove();
+    const modal=document.createElement('div'); modal.id='smartyt-feature-config'; modal.className='smartyt-config-backdrop';
+    const card=document.createElement('section'); card.className='smartyt-config-card';
+    const title=document.createElement('strong'); title.textContent=feature[1]+' settings';
+    const desc=document.createElement('p'); desc.textContent=feature[2];
+    const keyLabel=document.createElement('label'); keyLabel.textContent='Keyboard shortcut';
+    const key=document.createElement('input'); key.readOnly=true; key.placeholder='Click, then press a key combination'; key.value=state.settings.keybinds[id]||'';
+    key.addEventListener('keydown',e=>{e.preventDefault();e.stopPropagation();if(e.key==='Escape'){key.value='';return;}const v=keyName(e);if(v)key.value=v;}); keyLabel.appendChild(key); card.append(title,desc,keyLabel);
+    const options={seekBack:[['seekSeconds','Seek seconds',1,60]],seekForward:[['seekSeconds','Seek seconds',1,60]],sleepTimer:[['sleepTimerMinutes','Minutes',1,240]],skipIntro:[['introSeconds','Intro seconds',1,180]],skipOutro:[['outroSeconds','Outro seconds',1,180]],cinemaDim:[['cinemaDimAmount','Dim amount %',20,90]]};
+    for(const opt of (options[id]||[])){const label=document.createElement('label');label.textContent=opt[1];const input=document.createElement('input');input.type='number';input.min=opt[2];input.max=opt[3];input.value=state.settings[opt[0]];label.appendChild(input);label.dataset.setting=opt[0];card.appendChild(label);}
+    const actions=document.createElement('div');actions.className='smartyt-config-actions';
+    const save=document.createElement('button');save.textContent='Save';save.addEventListener('click',()=>{const binding=key.value.trim();const duplicate=Object.entries(state.settings.keybinds).find(([k,v])=>k!==id&&v===binding&&binding);if(duplicate){notify('Shortcut already assigned');return;}state.settings.keybinds[id]=binding;for(const label of card.querySelectorAll('[data-setting]')){const input=label.querySelector('input');state.settings[label.dataset.setting]=Math.max(Number(input.min),Math.min(Number(input.max),Number(input.value)));}saveSettings();modal.remove();renderPanel();notify('Feature settings saved');});
+    const cancel=document.createElement('button');cancel.textContent='Cancel';cancel.addEventListener('click',()=>modal.remove());actions.append(save,cancel);card.appendChild(actions);modal.appendChild(card);modal.addEventListener('click',e=>{if(e.target===modal)modal.remove();});document.body.appendChild(modal);key.focus();
+  }
   function loadSettings() {
     try {
       const stored = typeof GM_getValue === 'function'
