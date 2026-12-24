@@ -47,7 +47,7 @@
     ['seekForward','Quick forward','Jump forward by a configurable interval.'],
     ['togglePlay','Play / pause','Toggle video playback.'],
     ['toggleMute','Mute / unmute','Toggle player mute.'],
-    ['toggleCaptions','Toggle captions','Toggle YouTube captions.']
+    ['toggleCaptions','Toggle captions','Toggle YouTube captions.'],\n    ['adSkip','Smart Ad Skip','Click YouTube\'s own visible skip button.'],\n    ['speedMemory','Playback speed memory','Remember your preferred playback rate.'],\n    ['volumeMemory','Volume memory','Remember your preferred player volume.'],\n    ['theaterMemory','Theater mode memory','Remember your theater layout preference.'],\n    ['loop','Video loop','Replay the current video when it ends.'],\n    ['resumePlayback','Resume playback','Remember your position in each video.'],\n    ['qualityMemory','Quality preference','Remember and request your preferred quality.']
   ];
 
   function seekBy(seconds) {
@@ -339,6 +339,26 @@
     }, 5000);
   }
 
+  function handleNewFeatureTimeUpdate() {
+    const video = state.video;
+    if (!video || !state.settings.enabled) return;
+    const id = state.lastVideoId;
+    if (state.settings.featureEnabled.skipIntro && id && state.lastIntroVideo !== id &&
+        video.currentTime < 2 && Number.isFinite(video.duration) &&
+        video.duration > Number(state.settings.introSeconds || 10) + 5) {
+      state.lastIntroVideo = id;
+      video.currentTime = Number(state.settings.introSeconds || 10);
+      notify('Intro skipped');
+    }
+    if (state.settings.featureEnabled.skipOutro && id && state.lastOutroVideo !== id &&
+        Number.isFinite(video.duration) &&
+        video.currentTime >= video.duration - Number(state.settings.outroSeconds || 20)) {
+      state.lastOutroVideo = id;
+      video.currentTime = Math.max(0, video.duration - 2);
+      notify('Outro skipped');
+    }
+  }
+
   function bindVideo(video, videoId) {
     if (state.video === video && state.lastVideoId === videoId) return;
     if (state.video) {
@@ -352,7 +372,7 @@
     if (!video) return;
     video.addEventListener('volumechange', rememberVolume);
     video.addEventListener('ended', onVideoEnded);
-    video.addEventListener('timeupdate', schedulePositionSave);
+    video.addEventListener('timeupdate', schedulePositionSave);\n    video.addEventListener('timeupdate', handleNewFeatureTimeUpdate);\n    if (state.settings.featureEnabled.autoCaptions) window.setTimeout(() => { const b=document.querySelector('.ytp-subtitles-button'); if(b && b.getAttribute('aria-pressed')!=='true') b.click(); }, 1200);
     state.applyingPreferences = true;
     applySpeed();
     applyVolume();
@@ -619,6 +639,15 @@
       '#smartyt-panel .smartyt-select-row{margin-top:1px}',
       '#smartyt-panel .smartyt-shortcut-hint{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:8px 9px;margin-top:4px;border-radius:8px;background:#ffffff07;color:#92929a;font-size:10px}',
       '#smartyt-panel kbd{padding:3px 6px;border:1px solid #ffffff20;border-radius:5px;background:#ffffff0b;color:#e5e5e9;font:10px Arial,sans-serif}',
+      '#smartyt-panel .smartyt-feature-row{margin:3px 0;border:1px solid #ffffff0c;background:#ffffff04}',
+      '#smartyt-panel .smartyt-feature-row:hover{border-color:#e6211740;background:#e621170d}',
+      '.smartyt-config-backdrop{position:fixed;inset:0;z-index:1000002;display:grid;place-items:center;padding:16px;background:#000a;backdrop-filter:blur(5px)}',
+      '.smartyt-config-card{width:min(390px,calc(100vw - 28px));max-height:80vh;overflow:auto;padding:20px;border:1px solid #ffffff24;border-radius:16px;background:#202124;color:#eee;box-shadow:0 18px 60px #000b;font:13px/1.5 Arial,sans-serif}',
+      '.smartyt-config-card>strong{display:block;font-size:17px}.smartyt-config-card>p{color:#aaa;font-size:12px;margin:5px 0 16px}',
+      '.smartyt-config-card label{display:flex;flex-direction:column;gap:6px;margin:12px 0;color:#ccc;font-size:12px}',
+      '.smartyt-config-card input{width:100%;padding:9px;border:1px solid #555;border-radius:8px;background:#303134;color:#fff}',
+      '.smartyt-config-actions{display:flex;gap:8px;margin-top:18px}.smartyt-config-actions button{flex:1;padding:9px;border:1px solid #ffffff20;border-radius:8px;background:#e62117;color:#fff;cursor:pointer}.smartyt-config-actions button+button{background:#38393e}',
+      'html.smartyt-cinema-dim ytd-watch-flexy #columns{filter:brightness(.35)}',
       '#smartyt-panel .smartyt-footer{padding-top:11px;border-top:1px solid #ffffff12;color:#777780;font-size:10px;text-align:center}',
       '#smartyt-toast{position:fixed;left:50%;bottom:85px;transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:1000000;background:#202124;color:#fff;border:1px solid #555;border-radius:10px;padding:10px 15px;font:13px Arial,sans-serif;box-shadow:0 6px 22px #0008;transition:opacity .15s,transform .15s}',
       '#smartyt-toast.visible{opacity:1;transform:translate(-50%,0)}',
@@ -635,7 +664,7 @@
 
   function tick() {
     if (!state.settings.enabled) return;
-    smartAdSkip();
+    smartAdSkip();\n    let endStyle = document.getElementById('smartyt-hide-endcards');\n    if (state.settings.featureEnabled.hideEndCards && !endStyle) { endStyle=document.createElement('style'); endStyle.id='smartyt-hide-endcards'; endStyle.textContent='.ytp-ce-element,.ytp-endscreen-content{display:none!important}'; document.head.appendChild(endStyle); }\n    if (!state.settings.featureEnabled.hideEndCards && endStyle) endStyle.remove();\n    document.documentElement.classList.toggle('smartyt-cinema-dim', Boolean(state.settings.featureEnabled.cinemaDim));
     const video = getVideo();
     const id = getVideoId();
     if (video && (video !== state.video || id !== state.lastVideoId)) {
@@ -653,7 +682,7 @@
     injectStyles();
     createPanel();
     document.addEventListener('keydown', onKeydown, true);
-    document.addEventListener('yt-navigate-finish', onNavigation);
+    document.addEventListener('yt-navigate-finish', onNavigation);\n    document.addEventListener('visibilitychange', () => {\n      if (!state.video || !state.settings.enabled) return;\n      if (document.hidden) {\n        if (state.settings.featureEnabled.pauseHidden && !state.video.paused) state.video.pause();\n        if (state.settings.featureEnabled.muteHidden) { state.wasMutedBeforeHidden = state.video.muted; state.video.muted = true; }\n      } else if (state.settings.featureEnabled.muteHidden && typeof state.wasMutedBeforeHidden === 'boolean') {\n        state.video.muted = state.wasMutedBeforeHidden; state.wasMutedBeforeHidden = undefined;\n      }\n    });
     document.addEventListener('click', event => {
       if (!event.target.closest || !event.target.closest('.ytp-size-button')) return;
       window.setTimeout(() => {
