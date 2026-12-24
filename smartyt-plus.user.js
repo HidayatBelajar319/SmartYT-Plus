@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SmartYT+
 // @namespace    https://github.com/HidayatBelajar319/SmartYT-Plus
-// @version      1.0.1
+// @version      1.0.2
 // @description  Lightweight YouTube player enhancements: smart skip, playback controls, preferences and more.
 // @author       HidayatBelajar319
 // @license      MIT
@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.1';
+  const VERSION = '1.0.2';
   const STORAGE_KEY = 'smartyt-plus-settings';
   const DEFAULTS = {
     enabled: true, adSkip: true, speedMemory: true, preferredSpeed: 1,
@@ -88,23 +88,74 @@
       Number(style.opacity) !== 0 && rect.width > 0 && rect.height > 0;
   }
 
-  // 1. Smart Ad Skip: click only YouTube's own visible, enabled skip control.
+  // 1. Smart Ad Skip: interact only with YouTube's own enabled skip control.
   function smartAdSkip() {
     if (!state.settings.enabled || !state.settings.adSkip) return;
     const now = Date.now();
-    if (now - state.lastAdClick < 900) return;
+    if (now - state.lastAdClick < 1400) return;
+
     const selectors = [
-      '.ytp-skip-ad-button', '.ytp-ad-skip-button',
-      '.ytp-ad-skip-button-modern', 'button.ytp-skip-ad-button'
+      '.ytp-ad-skip-button-modern',
+      '.ytp-skip-ad-button',
+      '.ytp-ad-skip-button'
     ];
+
+    let control = null;
     for (const selector of selectors) {
-      const button = document.querySelector(selector);
-      if (!isVisible(button) || button.disabled || button.getAttribute('aria-disabled') === 'true') continue;
-      state.lastAdClick = now;
-      button.click();
-      notify('Skip Ad clicked');
+      const candidate = document.querySelector(selector);
+      if (!isVisible(candidate)) continue;
+
+      // Some YouTube layouts put the visual wrapper around the real button.
+      const actionable = candidate.matches('button,[role="button"]')
+        ? candidate
+        : candidate.querySelector('button,[role="button"]') || candidate;
+      if (!isVisible(actionable) || actionable.disabled ||
+          actionable.getAttribute('aria-disabled') === 'true') continue;
+
+      const label = [
+        actionable.innerText,
+        actionable.getAttribute('aria-label'),
+        actionable.getAttribute('title'),
+        candidate.innerText
+      ].filter(Boolean).join(' ').toLowerCase();
+      if (!/skip|lewati/.test(label)) continue;
+
+      control = actionable;
       break;
     }
+
+    if (!control) return;
+
+    state.lastAdClick = now;
+    notify('Skip button detected — attempting...');
+    try {
+      control.focus({ preventScroll: true });
+      control.click();
+    } catch (error) {
+      console.warn('[SmartYT+] Skip button click failed:', error);
+      notify('Could not activate Skip button');
+      return;
+    }
+
+    // Verify against YouTube's ad state instead of claiming success just
+    // because a click() call was issued.
+    window.setTimeout(() => {
+      const player = document.querySelector('#movie_player');
+      const stillInAd = Boolean(player && player.classList.contains('ad-showing'));
+      const stillVisible = isVisible(document.querySelector(
+        '.ytp-ad-skip-button-modern, .ytp-skip-ad-button, .ytp-ad-skip-button'
+      ));
+      if (!stillInAd) {
+        notify('Ad skipped successfully');
+      } else if (stillVisible) {
+        // The button may have appeared before it was actually actionable.
+        // Allow the normal tick loop to retry after the cooldown.
+        state.lastAdClick = Date.now() - 900;
+        notify('Skip button is still available — retrying');
+      } else {
+        notify('Skip request sent — waiting for YouTube');
+      }
+    }, 1100);
   }
 
   // 2. Playback Speed Manager.
@@ -329,7 +380,7 @@
     addCheckbox('smartyt-quality-memory', 'Quality memory');
     addCheckbox('smartyt-shortcuts', 'Keyboard shortcuts');
     addCheckbox('smartyt-resume', 'Resume playback');
-    make('footer', { text: 'Shortcuts: [ / ] speed · L loop · Alt+Shift+Y panel' }, panel);
+    make('footer', { text: 'Shortcuts: [ / ] speed · L loop · Alt+Y panel' }, panel);
 
     state.panel = panel;
     state.toggleButton = toggle;
@@ -402,7 +453,7 @@
     if (!state.settings.enabled || !state.settings.keyboardShortcuts) return;
     const target = event.target;
     if (target && (target.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(target.tagName))) return;
-    if (event.altKey && event.shiftKey && event.key.toLowerCase() === 'y') {
+    if (event.altKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'y') {
       event.preventDefault();
       if (state.panel) {
         state.panel.hidden = !state.panel.hidden;
