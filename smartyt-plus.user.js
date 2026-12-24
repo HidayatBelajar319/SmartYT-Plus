@@ -62,7 +62,14 @@
   }
   function runFeature(id) {
     const video = state.video;
-    if (id === 'seekBack') seekBy(-Number(state.settings.seekSeconds || 10));
+    const legacy = { adSkip: 'adSkip', speedMemory: 'speedMemory', volumeMemory: 'volumeMemory',
+      theaterMemory: 'theaterMemory', loop: 'loop', resumePlayback: 'resumePlayback', qualityMemory: 'qualityMemory' };
+    if (legacy[id]) {
+      const key = legacy[id];
+      state.settings[key] = !state.settings[key];
+      notify(key + (state.settings[key] ? ' enabled' : ' disabled'));
+    }
+    else if (id === 'seekBack') seekBy(-Number(state.settings.seekSeconds || 10));
     else if (id === 'seekForward') seekBy(Number(state.settings.seekSeconds || 10));
     else if (id === 'togglePlay' && video) video.paused ? video.play().catch(() => {}) : video.pause();
     else if (id === 'toggleMute' && video) video.muted = !video.muted;
@@ -617,7 +624,7 @@
     }
     for (const feature of NEW_FEATURES) {
       const binding = state.settings.keybinds[feature[0]];
-      if (!binding || pressed !== binding || !state.settings.featureEnabled[feature[0]]) continue;
+      const enabled = state.settings.featureEnabled[feature[0]] ?? state.settings[feature[0]];\n      if (!binding || pressed !== binding || !enabled) continue;
       event.preventDefault(); runFeature(feature[0]); return;
     }
   }
