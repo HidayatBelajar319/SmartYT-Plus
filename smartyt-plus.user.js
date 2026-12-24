@@ -60,7 +60,7 @@
     else if (id === 'togglePlay' && video) video.paused ? video.play().catch(() => {}) : video.pause();
     else if (id === 'toggleMute' && video) video.muted = !video.muted;
     else if (id === 'toggleCaptions') { const b = document.querySelector('.ytp-subtitles-button'); if (b) b.click(); }
-    else if (id === 'cinemaDim') { state.settings.featureEnabled.cinemaDim = !state.settings.featureEnabled.cinemaDim; document.documentElement.classList.toggle('smartyt-cinema-dim', state.settings.featureEnabled.cinemaDim); }
+    else if (['pauseHidden','muteHidden','hideEndCards','autoCaptions'].includes(id)) { state.settings.featureEnabled[id] = !state.settings.featureEnabled[id]; notify(state.settings.featureEnabled[id] ? 'Feature enabled' : 'Feature disabled'); }\n    else if (id === 'cinemaDim') { state.settings.featureEnabled.cinemaDim = !state.settings.featureEnabled.cinemaDim; document.documentElement.classList.toggle('smartyt-cinema-dim', state.settings.featureEnabled.cinemaDim); }
     else if (id === 'sleepTimer') { clearTimeout(state.sleepTimerId); const mins = Math.max(1, Math.min(240, Number(state.settings.sleepTimerMinutes) || 30)); state.sleepTimerId = setTimeout(() => { if (state.video) state.video.pause(); notify('Sleep timer finished'); }, mins * 60000); notify('Sleep timer set: ' + mins + ' minutes'); }
     else if (id === 'skipIntro' && video) video.currentTime = Math.min(video.duration || Infinity, Number(state.settings.introSeconds) || 10);
     else if (id === 'skipOutro' && video && Number.isFinite(video.duration)) video.currentTime = Math.max(0, video.duration - (Number(state.settings.outroSeconds) || 20));
@@ -504,7 +504,7 @@
         state.settings.featureEnabled[feature[0]] = input.checked;
         saveSettings();
         if (feature[0] === 'cinemaDim') document.documentElement.classList.toggle('smartyt-cinema-dim', input.checked);
-        if (feature[0] === 'sleepTimer' && input.checked) runFeature('sleepTimer');
+        if (feature[0] === 'sleepTimer' && input.checked) runFeature('sleepTimer');\n      if (feature[0] === 'sleepTimer' && !input.checked) { clearTimeout(state.sleepTimerId); state.sleepTimerId = 0; }
         renderPanel();
       });
     }
@@ -647,7 +647,7 @@
       '.smartyt-config-card label{display:flex;flex-direction:column;gap:6px;margin:12px 0;color:#ccc;font-size:12px}',
       '.smartyt-config-card input{width:100%;padding:9px;border:1px solid #555;border-radius:8px;background:#303134;color:#fff}',
       '.smartyt-config-actions{display:flex;gap:8px;margin-top:18px}.smartyt-config-actions button{flex:1;padding:9px;border:1px solid #ffffff20;border-radius:8px;background:#e62117;color:#fff;cursor:pointer}.smartyt-config-actions button+button{background:#38393e}',
-      'html.smartyt-cinema-dim ytd-watch-flexy #columns{filter:brightness(.35)}',
+      'html.smartyt-cinema-dim ytd-watch-flexy #columns{filter:brightness(var(--smartyt-dim,.3))}',
       '#smartyt-panel .smartyt-footer{padding-top:11px;border-top:1px solid #ffffff12;color:#777780;font-size:10px;text-align:center}',
       '#smartyt-toast{position:fixed;left:50%;bottom:85px;transform:translate(-50%,12px);opacity:0;pointer-events:none;z-index:1000000;background:#202124;color:#fff;border:1px solid #555;border-radius:10px;padding:10px 15px;font:13px Arial,sans-serif;box-shadow:0 6px 22px #0008;transition:opacity .15s,transform .15s}',
       '#smartyt-toast.visible{opacity:1;transform:translate(-50%,0)}',
@@ -664,7 +664,7 @@
 
   function tick() {
     if (!state.settings.enabled) return;
-    smartAdSkip();\n    let endStyle = document.getElementById('smartyt-hide-endcards');\n    if (state.settings.featureEnabled.hideEndCards && !endStyle) { endStyle=document.createElement('style'); endStyle.id='smartyt-hide-endcards'; endStyle.textContent='.ytp-ce-element,.ytp-endscreen-content{display:none!important}'; document.head.appendChild(endStyle); }\n    if (!state.settings.featureEnabled.hideEndCards && endStyle) endStyle.remove();\n    document.documentElement.classList.toggle('smartyt-cinema-dim', Boolean(state.settings.featureEnabled.cinemaDim));
+    smartAdSkip();\n    let endStyle = document.getElementById('smartyt-hide-endcards');\n    if (state.settings.featureEnabled.hideEndCards && !endStyle) { endStyle=document.createElement('style'); endStyle.id='smartyt-hide-endcards'; endStyle.textContent='.ytp-ce-element,.ytp-endscreen-content{display:none!important}'; document.head.appendChild(endStyle); }\n    if (!state.settings.featureEnabled.hideEndCards && endStyle) endStyle.remove();\n    document.documentElement.classList.toggle('smartyt-cinema-dim', Boolean(state.settings.featureEnabled.cinemaDim));\n    document.documentElement.style.setProperty('--smartyt-dim', String(1 - Math.max(20, Math.min(90, Number(state.settings.cinemaDimAmount) || 70)) / 100));
     const video = getVideo();
     const id = getVideoId();
     if (video && (video !== state.video || id !== state.lastVideoId)) {
