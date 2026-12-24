@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SmartYT+
 // @namespace    https://github.com/HidayatBelajar319/SmartYT-Plus
-// @version      1.1.0
+// @version      1.2.0
 // @description  Lightweight YouTube player enhancements: smart skip, playback controls, preferences and more.
 // @author       HidayatBelajar319
 // @license      MIT
@@ -15,14 +15,17 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.1.0';
+  const VERSION = '1.2.0';
   const STORAGE_KEY = 'smartyt-plus-settings';
   const DEFAULTS = {
     enabled: true, adSkip: true, speedMemory: true, preferredSpeed: 1,
     volumeMemory: true, preferredVolume: 0.5, theaterMemory: true,
     preferredTheater: false, loop: false, qualityMemory: true,
     preferredQuality: 'auto', keyboardShortcuts: true, resumePlayback: true,
-    lastPositions: {}, panelOpen: false
+    lastPositions: {}, panelOpen: false,
+    featureEnabled: { pauseHidden:false, muteHidden:false, hideEndCards:true, autoCaptions:false, cinemaDim:false, sleepTimer:false, skipIntro:false, skipOutro:false },
+    keybinds: { panel:'Alt+Y', speedDown:'[', speedUp:']', loop:'L', seekBack:'J', seekForward:'K', togglePlay:'Space', toggleMute:'M', toggleCaptions:'C', cinemaDim:'Alt+D', sleepTimer:'', skipIntro:'', skipOutro:'' },
+    seekSeconds:10, sleepTimerMinutes:30, introSeconds:10, outroSeconds:20, cinemaDimAmount:70
   };
 
   const state = {
@@ -36,7 +39,10 @@
       const stored = typeof GM_getValue === 'function'
         ? GM_getValue(STORAGE_KEY, {})
         : JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
-      return { ...DEFAULTS, ...(stored || {}) };
+      const merged = { ...DEFAULTS, ...(stored || {}) };
+      merged.featureEnabled = { ...DEFAULTS.featureEnabled, ...((stored || {}).featureEnabled || {}) };
+      merged.keybinds = { ...DEFAULTS.keybinds, ...((stored || {}).keybinds || {}) };
+      return merged;
     } catch (error) {
       console.warn('[SmartYT+] Could not load settings:', error);
       return { ...DEFAULTS };
