@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SmartYT+
 // @namespace    https://github.com/HidayatBelajar319/SmartYT-Plus
-// @version      1.0.0
+// @version      1.0.1
 // @description  Lightweight YouTube player enhancements: smart skip, playback controls, preferences and more.
 // @author       HidayatBelajar319
 // @license      MIT
@@ -15,7 +15,7 @@
 (() => {
   'use strict';
 
-  const VERSION = '1.0.0';
+  const VERSION = '1.0.1';
   const STORAGE_KEY = 'smartyt-plus-settings';
   const DEFAULTS = {
     enabled: true, adSkip: true, speedMemory: true, preferredSpeed: 1,
@@ -263,39 +263,84 @@
 
   function createPanel() {
     if (document.getElementById('smartyt-root')) return;
-    const root = document.createElement('div');
-    root.id = 'smartyt-root';
-    root.innerHTML = [
-      '<button id="smartyt-toggle" type="button" title="SmartYT+ settings" aria-label="Open SmartYT+ settings">YT+</button>',
-      '<section id="smartyt-panel" aria-label="SmartYT+ settings" hidden>',
-      '<header><strong>SmartYT+</strong><button id="smartyt-close" type="button" aria-label="Close">×</button></header>',
-      '<div class="smartyt-status">Version ' + VERSION + ' · YouTube tools</div>',
-      '<label class="smartyt-row"><span>Enable all features</span><input id="smartyt-enabled" type="checkbox"></label>',
-      '<div class="smartyt-divider"></div>',
-      '<label class="smartyt-row"><span>Smart Ad Skip</span><input id="smartyt-adskip" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Playback speed memory</span><input id="smartyt-speed-memory" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Preferred speed</span><select id="smartyt-speed"><option>0.5</option><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option><option>3</option><option>4</option></select></label>',
-      '<label class="smartyt-row"><span>Volume memory</span><input id="smartyt-volume-memory" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Theater mode memory</span><input id="smartyt-theater-memory" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Preferred theater mode</span><input id="smartyt-theater" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Loop current video</span><input id="smartyt-loop" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Quality preference</span><select id="smartyt-quality"><option value="auto">Auto (YouTube default)</option><option value="hd2160">2160p</option><option value="hd1440">1440p</option><option value="hd1080">1080p</option><option value="hd720">720p</option><option value="large">480p</option><option value="medium">360p</option><option value="small">240p</option></select></label>',
-      '<label class="smartyt-row"><span>Quality memory</span><input id="smartyt-quality-memory" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Keyboard shortcuts</span><input id="smartyt-shortcuts" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Resume playback</span><input id="smartyt-resume" type="checkbox"></label>',
-      '<footer>Shortcuts: [ / ] speed · L loop · Alt+Shift+Y panel</footer>',
-      '</section>'
-    ].join('');
-    document.body.appendChild(root);
-    state.panel = root.querySelector('#smartyt-panel');
-    state.toggleButton = root.querySelector('#smartyt-toggle');
-    state.toggleButton.addEventListener('click', () => {
-      state.panel.hidden = !state.panel.hidden;
-      state.settings.panelOpen = !state.panel.hidden;
+
+    // Build the interface with DOM methods instead of innerHTML.
+    // YouTube enforces Trusted Types and blocks raw HTML-string assignments.
+    const make = (tag, attrs = {}, parent = null) => {
+      const node = document.createElement(tag);
+      for (const [key, value] of Object.entries(attrs)) {
+        if (key === 'text') node.textContent = value;
+        else if (key === 'className') node.className = value;
+        else if (key === 'hidden') node.hidden = Boolean(value);
+        else node.setAttribute(key, value);
+      }
+      if (parent) parent.appendChild(node);
+      return node;
+    };
+
+    const root = make('div', { id: 'smartyt-root' }, document.body);
+    const toggle = make('button', {
+      id: 'smartyt-toggle', type: 'button', title: 'SmartYT+ settings',
+      'aria-label': 'Open SmartYT+ settings', text: 'YT+'
+    }, root);
+    const panel = make('section', {
+      id: 'smartyt-panel', 'aria-label': 'SmartYT+ settings', hidden: true
+    }, root);
+
+    const header = make('header', {}, panel);
+    make('strong', { text: 'SmartYT+' }, header);
+    const close = make('button', {
+      id: 'smartyt-close', type: 'button', 'aria-label': 'Close', text: '×'
+    }, header);
+    make('div', { className: 'smartyt-status', text: 'Version ' + VERSION + ' · YouTube tools' }, panel);
+
+    const addCheckbox = (id, label) => {
+      const row = make('label', { className: 'smartyt-row' }, panel);
+      make('span', { text: label }, row);
+      return make('input', { id, type: 'checkbox' }, row);
+    };
+    const addSelect = (id, label, options) => {
+      const row = make('label', { className: 'smartyt-row' }, panel);
+      make('span', { text: label }, row);
+      const select = make('select', { id }, row);
+      for (const option of options) {
+        const item = make('option', { value: option.value, text: option.label }, select);
+      }
+      return select;
+    };
+
+    addCheckbox('smartyt-enabled', 'Enable all features');
+    make('div', { className: 'smartyt-divider' }, panel);
+    addCheckbox('smartyt-adskip', 'Smart Ad Skip');
+    addCheckbox('smartyt-speed-memory', 'Playback speed memory');
+    const speed = addSelect('smartyt-speed', 'Preferred speed',
+      ['0.5','0.75','1','1.25','1.5','1.75','2','2.5','3','4'].map(value => ({ value, label: value + 'x' })));
+    addCheckbox('smartyt-volume-memory', 'Volume memory');
+    addCheckbox('smartyt-theater-memory', 'Theater mode memory');
+    addCheckbox('smartyt-theater', 'Preferred theater mode');
+    addCheckbox('smartyt-loop', 'Loop current video');
+    const quality = addSelect('smartyt-quality', 'Quality preference', [
+      { value: 'auto', label: 'Auto (YouTube default)' },
+      { value: 'hd2160', label: '2160p' }, { value: 'hd1440', label: '1440p' },
+      { value: 'hd1080', label: '1080p' }, { value: 'hd720', label: '720p' },
+      { value: 'large', label: '480p' }, { value: 'medium', label: '360p' },
+      { value: 'small', label: '240p' }
+    ]);
+    addCheckbox('smartyt-quality-memory', 'Quality memory');
+    addCheckbox('smartyt-shortcuts', 'Keyboard shortcuts');
+    addCheckbox('smartyt-resume', 'Resume playback');
+    make('footer', { text: 'Shortcuts: [ / ] speed · L loop · Alt+Shift+Y panel' }, panel);
+
+    state.panel = panel;
+    state.toggleButton = toggle;
+    const togglePanel = () => {
+      panel.hidden = !panel.hidden;
+      state.settings.panelOpen = !panel.hidden;
       saveSettings();
-    });
-    root.querySelector('#smartyt-close').addEventListener('click', () => {
-      state.panel.hidden = true;
+    };
+    toggle.addEventListener('click', togglePanel);
+    close.addEventListener('click', () => {
+      panel.hidden = true;
       state.settings.panelOpen = false;
       saveSettings();
     });
@@ -308,7 +353,7 @@
       keyboardShortcuts: '#smartyt-shortcuts', resumePlayback: '#smartyt-resume'
     };
     for (const [key, selector] of Object.entries(controls)) {
-      root.querySelector(selector).addEventListener('change', event => {
+      panel.querySelector(selector).addEventListener('change', event => {
         setSetting(key, event.target.checked);
         if (key === 'speedMemory' && event.target.checked) applySpeed();
         if (key === 'volumeMemory' && event.target.checked) applyVolume();
@@ -321,11 +366,11 @@
         if (key === 'preferredTheater' && state.settings.theaterMemory) setTheaterMode(event.target.checked);
       });
     }
-    root.querySelector('#smartyt-speed').addEventListener('change', event => {
+    speed.addEventListener('change', event => {
       setSetting('preferredSpeed', Number(event.target.value));
       applySpeed();
     });
-    root.querySelector('#smartyt-quality').addEventListener('change', event => {
+    quality.addEventListener('change', event => {
       setSetting('preferredQuality', event.target.value);
       applyQualityPreference();
     });
