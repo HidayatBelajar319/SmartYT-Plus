@@ -277,7 +277,7 @@
       '<label class="smartyt-row"><span>Preferred speed</span><select id="smartyt-speed"><option>0.5</option><option>0.75</option><option>1</option><option>1.25</option><option>1.5</option><option>1.75</option><option>2</option><option>2.5</option><option>3</option><option>4</option></select></label>',
       '<label class="smartyt-row"><span>Volume memory</span><input id="smartyt-volume-memory" type="checkbox"></label>',
       '<label class="smartyt-row"><span>Theater mode memory</span><input id="smartyt-theater-memory" type="checkbox"></label>',
-      '<label class="smartyt-row"><span>Remember theater mode</span><input id="smartyt-theater" type="checkbox"></label>',
+      '<label class="smartyt-row"><span>Preferred theater mode</span><input id="smartyt-theater" type="checkbox"></label>',
       '<label class="smartyt-row"><span>Loop current video</span><input id="smartyt-loop" type="checkbox"></label>',
       '<label class="smartyt-row"><span>Quality preference</span><select id="smartyt-quality"><option value="auto">Auto (YouTube default)</option><option value="hd2160">2160p</option><option value="hd1440">1440p</option><option value="hd1080">1080p</option><option value="hd720">720p</option><option value="large">480p</option><option value="medium">360p</option><option value="small">240p</option></select></label>',
       '<label class="smartyt-row"><span>Quality memory</span><input id="smartyt-quality-memory" type="checkbox"></label>',
@@ -419,6 +419,15 @@
     createPanel();
     document.addEventListener('keydown', onKeydown, true);
     document.addEventListener('yt-navigate-finish', onNavigation);
+    document.addEventListener('click', event => {
+      if (!event.target.closest || !event.target.closest('.ytp-size-button')) return;
+      window.setTimeout(() => {
+        if (!state.settings.theaterMemory) return;
+        state.settings.preferredTheater = isTheaterMode();
+        saveSettings();
+        renderPanel();
+      }, 300);
+    }, true);
     window.addEventListener('pagehide', savePosition);
     state.observer = new MutationObserver(() => {
       if (!state.observerQueued) {
