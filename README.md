@@ -2,7 +2,7 @@
 
 A lightweight, modular YouTube enhancement userscript for Tampermonkey.
 
-**Current version:** 1.0.2  
+**Current version:** 1.1.0  
 **Repository:** https://github.com/HidayatBelajar319/SmartYT-Plus
 
 ## Features
